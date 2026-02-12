@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EPUB Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f0f14;color:#f2f2f2;margin:0;padding:16px}
+.card{background:#1a1a22;border-radius:14px;padding:16px;margin-bottom:16px}
+input,textarea,button,select{width:100%;padding:12px;border-radius:10px;border:none;margin:6px 0;font-size:15px}
+input,textarea,select{background:#2a2a36;color:#fff}
+button{background:#6c63ff;color:#fff;font-weight:600}
+button.secondary{background:#3a3a4a}
+.chapter{border-top:1px solid #333;margin-top:12px;padding-top:12px}
+.small{opacity:.7;font-size:13px}
+</style>
+</head>
+
+<body>
+
+<select id="lang" onchange="setLang()">
+  <option value="ru">Русский</option>
+  <option value="ua">Українська</option>
+  <option value="en">English</option>
+</select>
+
+<h1 id="t-title">EPUB генератор</h1>
+<p class="small" id="t-sub">Создание книги прямо в браузере</p>
+
+<div class="card">
+  <input id="bookTitle" placeholder="Название книги">
+  <input id="author" placeholder="Автор">
+  <textarea id="desc" placeholder="Описание"></textarea>
+  <input type="file" id="cover" accept="image/*">
+</div>
+
+<div class="card">
+  <h2 id="t-chapters">Главы</h2>
+  <div id="chapters"></div>
+  <button class="secondary" onclick="addChapter()" id="t-add">Добавить главу</button>
+</div>
+
+<button onclick="generate()" id="t-gen">Создать EPUB</button>
+
+<script>
+const L={
+ru:{title:"EPUB генератор",sub:"Создание книги прямо в браузере",chap:"Главы",add:"Добавить главу",gen:"Создать EPUB"},
+ua:{title:"EPUB генератор",sub:"Створення книги у браузері",chap:"Розділи",add:"Додати розділ",gen:"Створити EPUB"},
+en:{title:"EPUB Generator",sub:"Create books in your browser",chap:"Chapters",add:"Add chapter",gen:"Create EPUB"}
+};
+function setLang(){
+const l=L[lang.value];
+t-title.innerText=l.title;
+t-sub.innerText=l.sub;
+t-chapters.innerText=l.chap;
+t-add.innerText=l.add;
+t-gen.innerText=l.gen;
+}
+
+let n=0;
+function addChapter(){
+n++;
+const d=document.createElement("div");
+d.className="chapter";
+d.innerHTML=`<input placeholder="Chapter ${n}" class="ct"><textarea placeholder="Text" class="cx"></textarea>`;
+chapters.appendChild(d);
+}
+addChapter();
+
+async function generate(){
+if(!cover.files[0]){alert("Обложка обязательна");return;}
+const zip=new JSZip();
+zip.file("mimetype","application/epub+zip");
+zip.folder("META-INF").file("container.xml",
+`<?xml version="1.0"?><container version="1.0"
+xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf"
+media-type="application/oebps-package+xml"/></rootfiles></container>`);
+
+const o=zip.folder("OEBPS");
+const t=o.folder("text");
+let m="",s="",toc="";
+document.querySelectorAll(".chapter").forEach((c,i)=>{
+const title=c.querySelector(".ct").value||`Chapter ${i+1}`;
+const text=c.querySelector(".cx").value.replace(/\n/g,"<br/>");
+const f=`c${i+1}.xhtml`;
+t.file(f,`<html xmlns="http://www.w3.org/1999/xhtml"><body><h2>${title}</h2><p>${text}</p></body></html>`);
+m+=`<item id="c${i+1}" href="text/${f}" media-type="application/xhtml+xml"/>`;
+s+=`<itemref idref="c${i+1}"/>`;
+toc+=`<li><a href="text/${f}">${title}</a></li>`;
+});
+
+o.file("toc.xhtml",`<html xmlns="http://www.w3.org/1999/xhtml">
+<body><nav epub:type="toc"><ol>${toc}</ol></nav></body></html>`);
+
+o.file("content.opf",`<package version="3.0"
+xmlns="http://www.idpf.org/2007/opf">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>${bookTitle.value}</dc:title>
+<dc:creator>${author.value}</dc:creator>
+<dc:description>${desc.value}</dc:description>
+<dc:language>en</dc:language>
+</metadata>
+<manifest>${m}<item id="toc" href="toc.xhtml"
+media-type="application/xhtml+xml" properties="nav"/></manifest>
+<spine><itemref idref="toc"/>${s}</spine>
+</package>`);
+
+const b=await zip.generateAsync({type:"blob"});
+const a=document.createElement("a");
+a.href=URL.createObjectURL(b);
+a.download=(bookTitle.value||"book")+".epub";
+a.click();
+}
+</script>
+</body>
+</html>
